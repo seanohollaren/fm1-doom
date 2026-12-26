@@ -69,6 +69,9 @@ struct { uint32_t magic, failed, pending; } bootguard __attribute__((section(".n
 #include "lcd.c"
 #include "usb.c"                          /* Felucca's, with our own USB names: firmware/gen_usb.py writes build/gen/usb.c */
 #include "fm1_flash.h"
+#ifndef FL_JEDEC_OK
+#define FL_JEDEC_OK(id) ((id) == 0x856014u || (id) == 0xB36014u)
+#endif
 
 #include "fm1.h"                         /* the game's platform interface */
 
@@ -557,9 +560,10 @@ void fm1_cstart(void)
     fm1_boot.rst_src = src;
     fm1_boot.wdt_con = (uint8_t)wdt;
 
-    {   /* the flash, as Felucca's persist_boot: only the expected part is ever used */
+    {   /* the flash, as Felucca's persist_boot: only a known 1 MiB part is ever used (Puya P25Q80 / UCUN UC25HQ80) */
         uint32_t k = irq_save();
-        flash_ok = FL_FAR(fl_jedec_ram)() == 0x856014u;
+        uint32_t jedec = FL_FAR(fl_jedec_ram)();
+        flash_ok = FL_JEDEC_OK(jedec);
         irq_restore(k);
         if (flash_ok) {
             fl_plain_window_init();      /* flash from 0x93000 up reads unencrypted */

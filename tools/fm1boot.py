@@ -38,7 +38,8 @@ LOADER_SIZE = 24064
 LOADER_ADDR, LOADER_ARG = 0x01C02000, 0x0001
 
 VID, PID = 0x4C4A, 0x8057
-CHIP_KEY, FLASH_ID, DEV_SPI_NOR = 0x980F, 0x856014, 3
+CHIP_KEY, FLASH_IDS, DEV_SPI_NOR = 0x980F, (0x856014, 0xB36014), 3
+FLASH_ID = FLASH_IDS[0]
 FLASH_SIZE = 1 << 20
 IO = 512                 # loader upload chunk
 READ_MAX = 4096          # largest READ_FLASH issued
@@ -224,13 +225,14 @@ class Fm1Boot:
         key = int.from_bytes(crc_cipher(p[4:6][::-1]), "little")
         p = self.exec(CMD_GET_ONLINE_DEVICE)
         dev_type, flash_id = p[0], int.from_bytes(p[2:6], "little")
+        expected = "/".join(f"{fid:06X}" for fid in FLASH_IDS)
         self.log(f"chip key {key:04X} (expected {CHIP_KEY:04X}), device type {dev_type} (expected {DEV_SPI_NOR}), "
-                 f"flash id {flash_id:06X} (expected {FLASH_ID:06X})")
+                 f"flash id {flash_id:06X} (expected {expected})")
         return key, dev_type, flash_id
 
     def require_fm1(self):
         key, dev_type, flash_id = self.info()
-        if (key, dev_type, flash_id) != (CHIP_KEY, DEV_SPI_NOR, FLASH_ID):
+        if (key, dev_type) != (CHIP_KEY, DEV_SPI_NOR) or flash_id not in FLASH_IDS:
             raise Fm1Error("this is not an FM-1 as we know it; stopping")
 
     def read_flash(self, addr, n):
@@ -484,6 +486,12 @@ def selftest():
         check(f"dump equals the simulated flash (loader buffer {buf}, {p.chunk} B reads)", p.dump() == image)
         check("  only read commands after the jump", set(sim.log[sim.log.index(CMD_JUMP) + 1:]) <=
               {CMD_READ_FLASH, CMD_READ_KEY, CMD_GET_ONLINE_DEVICE, CMD_GET_USB_BUFF_SIZE})
+    for fid in FLASH_IDS:
+        sim = SimFm1(image, loader, flash_id=fid)
+        p = Fm1Boot(sim, silent)
+        p.start_loader(loader)
+        p.require_fm1()
+        check(f"flash id {fid:06X}: accepted", True)
     for name, kw in (("wrong chip key", {"key": 0x1234}), ("wrong flash id", {"flash_id": 0xEF4015})):
         sim = SimFm1(image, loader, **kw)
         p = Fm1Boot(sim, silent)
