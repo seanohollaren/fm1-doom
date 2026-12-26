@@ -163,9 +163,19 @@ def record_lookalikes(flash):
     return hits
 
 
+def check_felucca_flash_support():
+    """Fail if Felucca's loader explicitly restricts JEDEC IDs to 0x856014 without 0xB36014 (UC25HQ80)."""
+    ldr = FEL / "firmware" / "loader" / "loader.c"
+    if ldr.exists():
+        src = ldr.read_text().lower()
+        if "0x856014" in src and "0xb36014" not in src:
+            raise SystemExit("pack: Felucca loader restricts flash to 0x856014 without 0xB36014; use v1.1.5 or v1.8.2+")
+
+
 def main():
     if len(sys.argv) > 2:
         raise SystemExit(__doc__)
+    check_felucca_flash_support()
     img, desc_at = app_image()
     felucca_ota = (FEL / "build" / "loader" / "ota.bin").read_bytes()      # as Felucca's own build made it
     core = (OUT / "core.id").read_text().strip() if (OUT / "core.id").exists() else "?"
